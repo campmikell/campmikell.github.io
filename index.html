@@ -389,7 +389,7 @@ function butterflyBurst(x,y){
 }
 document.addEventListener('pointerdown',e=>{
   if(e.target.closest('#show'))return;
-  const b=e.target.closest('button,input');
+  const b=e.target.closest('button,input,body');
   if(b&&!b.disabled)butterflyBurst(e.clientX,e.clientY);
 },true);
 </script>

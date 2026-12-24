@@ -48,7 +48,16 @@ li:hover input,li input:focus-visible,li input:checked{opacity:1}
 .chip{display:inline-flex;align-items:center;gap:.3rem;border:1px solid var(--line);background:var(--card);border-radius:6px;padding:.2rem .2rem .2rem .6rem}
 .chip button{border:0;padding:0 .4rem}
 #tags{width:14rem}
-[hidden]{display:none!important}
+#butterfly-layer{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:4}
+.butterfly{position:absolute;animation:fly var(--duration) ease-out forwards}
+.butterfly svg{display:block;width:100%;height:100%;fill:var(--wing);animation:flap .18s ease-in-out infinite alternate}
+@keyframes fly{
+  35%{transform:translate(var(--mx),calc(var(--dy)*.4)) rotate(var(--rot))}
+  65%{transform:translate(var(--mx2),calc(var(--dy)*.7));opacity:.9}
+  100%{transform:translate(var(--dx),var(--dy)) rotate(var(--rot));opacity:0}
+}
+@keyframes flap{to{transform:scaleX(.35)}}
+@media(prefers-reduced-motion:reduce){#butterfly-layer{display:none}}
 </style>
 <main>
 <div id="top"><span id="signin" hidden><input id="email" type="email" placeholder="Staff email" aria-label="Staff email"> <button id="login">Sign in</button></span><button id="staff">Staff</button><button id="logout" hidden>Sign out</button></div>
@@ -75,6 +84,7 @@ li:hover input,li input:focus-visible,li input:checked{opacity:1}
 </main>
 <div id="themes"><div id="menu" hidden><button data-t="green">Green</button><button data-t="dark">Dark</button><button data-t="light">Light</button></div><button id="themeBtn">Theme</button></div>
 <div id="show" hidden><div id="screen" class="stage"></div><button id="exit">Exit</button></div>
+<div id="butterfly-layer" aria-hidden="true"></div>
 <script>
 const $=id=>document.getElementById(id);
 let tagged=[],songs=[],session=null,deck=[],picked=[],song,n=0,sel=null,tag='',dirty=false,p=0,armed=null;
@@ -368,4 +378,21 @@ $('themeBtn').onclick=()=>{$('menu').hidden=!$('menu').hidden};
 document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{theme(b.dataset.t);$('menu').hidden=true});
 let saved;try{saved=localStorage.getItem('mikell-theme')}catch(e){}
 theme(saved||'green');
+function butterflyBurst(x,y){
+  const colors=['#b8c9e8','#e8bfcf','#c9c0e8','#b9d9cc','#e8d0b5','#e6dfae','#c5d5dc'];
+  const rand=n=>(Math.random()-.5)*n;
+  for(let i=0,n=2+Math.floor(Math.random()*3);i<n;i++){
+    const el=document.createElement('span'),size=7+Math.random()*8;
+    el.className='butterfly';
+    el.style.cssText=`left:${x+rand(12)}px;top:${y+rand(12)}px;width:${size}px;height:${size*.8}px;--dx:${rand(100)}px;--mx:${rand(50)}px;--mx2:${rand(70)}px;--dy:${-65-Math.random()*85}px;--rot:${rand(90)}deg;--duration:${1.45+Math.random()*.55}s;--wing:${colors[Math.floor(Math.random()*colors.length)]}`;
+    el.innerHTML='<svg viewBox="0 0 24 18"><path d="M11 9C5-1 0 2 2 8c1 4 5 5 9 2Zm2 0C19-1 24 2 22 8c-1 4-5 5-9 2ZM11 9C6 12 7 18 10 16c1-1 2-3 2-7Zm2 0c5 3 4 9 1 7-1-1-2-3-2-7Z"/></svg>';
+    $('butterfly-layer').append(el);
+    setTimeout(()=>el.remove(),2200);
+  }
+}
+document.addEventListener('pointerdown',e=>{
+  if(e.target.closest('#show'))return;
+  const b=e.target.closest('button,input');
+  if(b&&!b.disabled)butterflyBurst(e.clientX,e.clientY);
+},true);
 </script>

@@ -48,14 +48,11 @@ li:hover input,li input:focus-visible,li input:checked{opacity:1}
 .chip{display:inline-flex;align-items:center;gap:.3rem;border:1px solid var(--line);background:var(--card);border-radius:6px;padding:.2rem .2rem .2rem .6rem}
 .chip button{border:0;padding:0 .4rem}
 #tags{width:14rem}
+[hidden]{display:none!important}
 #butterfly-layer{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:4}
 .butterfly{position:absolute;animation:fly var(--duration) ease-out forwards}
 .butterfly svg{display:block;width:100%;height:100%;fill:var(--wing);animation:flap .18s ease-in-out infinite alternate}
-@keyframes fly{
-  35%{transform:translate(var(--mx),calc(var(--dy)*.4)) rotate(var(--rot))}
-  65%{transform:translate(var(--mx2),calc(var(--dy)*.7));opacity:.9}
-  100%{transform:translate(var(--dx),var(--dy)) rotate(var(--rot));opacity:0}
-}
+@keyframes fly{35%{transform:translate(var(--mx),calc(var(--dy)*.4)) rotate(var(--rot))}65%{transform:translate(var(--mx2),calc(var(--dy)*.7));opacity:.9}100%{transform:translate(var(--dx),var(--dy)) rotate(var(--rot));opacity:0}}
 @keyframes flap{to{transform:scaleX(.35)}}
 @media(prefers-reduced-motion:reduce){#butterfly-layer{display:none}}
 </style>

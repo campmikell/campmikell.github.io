@@ -1,0 +1,289 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Camp Mikell Songbook</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Carlito:wght@400;700&display=swap">
+<style>
+:root{--bg:#eef3ee;--card:#fff;--ink:#17281f;--line:#b9cbbd;--pine:#1f5c43;--on:#fff;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#101c16;--card:#182820;--ink:#e6efe8;--line:#365143;--pine:#8fd0ac;--on:#10251a;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#101c16;--card:#182820;--ink:#e6efe8;--line:#365143;--pine:#8fd0ac;--on:#10251a;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:62rem;margin:auto;padding:1rem}
+h1{font-family:Georgia,serif;color:var(--pine);margin:.2em 0}
+input,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:.4rem .7rem}
+input{width:100%}
+button{cursor:pointer}
+.on{background:var(--pine);color:var(--on);border-color:var(--pine)}
+.row{display:flex;gap:.4rem;flex-wrap:wrap;margin:.5rem 0}
+ul{list-style:none;padding:0}
+li button{width:100%;text-align:left;border-width:0 0 1px;border-radius:0;background:none;padding:.7rem .2rem}
+li small{margin-left:.8rem;color:var(--pine)}
+.stage{position:relative;width:100%;aspect-ratio:16/9;background:#000;color:#fff;overflow:hidden;container-type:inline-size}
+.box{position:absolute;overflow:hidden}
+.box textarea,.box pre{display:block;width:100%;height:100%;margin:0;padding:0;border:0;background:none;color:#fff;font-family:Calibri,Carlito,sans-serif;font-weight:700;line-height:1.25;white-space:pre;overflow:hidden;resize:none}
+.edit .box{border:1px dashed #777}
+.edit .box.sel{border:2px solid #5ab0ff}
+.grip,.size{position:absolute;right:0;width:22px;height:22px;background:#5ab0ff;color:#000;touch-action:none;display:none;text-align:center;line-height:22px;user-select:none}
+.grip{top:0;cursor:move}.size{bottom:0;cursor:nwse-resize}
+.sel .grip,.sel .size{display:block}
+#show{position:fixed;inset:0;background:#000;display:flex;align-items:center;justify-content:center;z-index:5}
+#show .stage{width:min(100vw,177.78vh)}
+#exit{position:fixed;top:env(safe-area-inset-top,0px);right:0;background:#000;color:#888;border:0}
+li{display:flex;align-items:center;gap:.5rem;border-bottom:1px solid var(--line)}
+li input{width:1.2rem;height:1.2rem;flex:none}
+li .name{flex:1;border:0}
+li .go{width:auto;flex:none;border:1px solid var(--line);border-radius:6px;padding:.3rem .7rem;opacity:0}
+li:hover .go,li:focus-within .go{opacity:1}
+@media(hover:none){li .go{opacity:1}}
+#top{display:flex;justify-content:flex-end;gap:.4rem;flex-wrap:wrap}
+#staff,#logout{font-size:.8rem;border:0;background:none;opacity:.6}
+#signin input{width:14rem}
+.chip{display:inline-flex;align-items:center;gap:.3rem;border:1px solid var(--line);background:var(--card);border-radius:6px;padding:.2rem .2rem .2rem .6rem}
+.chip button{border:0;padding:0 .4rem}
+#tags{width:14rem}
+[hidden]{display:none!important}
+</style>
+<main>
+<div id="top"><span id="signin" hidden><input id="email" type="email" placeholder="Staff email" aria-label="Staff email"> <button id="login">Sign in</button></span><button id="staff">Staff</button><button id="logout" hidden>Sign out</button></div>
+<h1>Camp Mikell Songbook</h1>
+<p id="msg" role="status">Loading songs…</p>
+<section id="home">
+<input id="search" type="search" placeholder="Search by title, words or tag" aria-label="Search songs">
+<div id="chips" class="row"></div>
+<div class="row"><button id="all" class="on" hidden></button><button id="clear" hidden>Clear checks</button><button id="add" hidden>Add song</button><button id="imp" hidden>Upload songs.json</button><input id="file" type="file" accept=".json,application/json" hidden></div>
+<ul id="list"></ul>
+</section>
+<section id="editor" hidden>
+<div class="row"><button id="back">All songs</button><button id="present" class="on">Present</button><button id="save">Save song</button><button id="del">Delete song</button></div>
+<input id="title" placeholder="Song title" aria-label="Song title" maxlength="120">
+<div class="row"><span id="tagList" class="row" style="margin:0"></span><input id="tags" placeholder="Add a tag, then a comma" aria-label="Add a tag"></div>
+<div class="row"><button id="addBox">Add text box</button><button id="left">Align left</button><button id="center">Center</button><button id="bold">Bold</button><button id="smaller">Text −</button><button id="bigger">Text +</button><button id="delBox">Delete box</button></div>
+<div id="stage" class="stage edit"></div>
+<div id="thumbs" class="row"></div>
+<div class="row"><button id="addSlide">New slide</button><button id="copySlide">Duplicate slide</button><button id="delSlide">Delete slide</button></div>
+</section>
+</main>
+<div id="show" hidden><div id="screen" class="stage"></div><button id="exit">Exit</button></div>
+<script>
+const $=id=>document.getElementById(id);
+let tagged=[],songs=[],session=null,deck=[],picked=[],song,n=0,sel=null,tag='',dirty=false,p=0,armed=null;
+const ruler=document.createElement('canvas').getContext('2d');
+const wide=t=>{ruler.font='700 1000px Calibri,Carlito,sans-serif';return ruler.measureText(t).width};
+// Older text lines chords up by character count; re-space it once for Calibri
+function respace(b){
+  if(b.f==='c')return b;
+  const L=b.t.split('\n');
+  for(let i=0;i<L.length-1;i++){
+    if(!chordy(L[i])||!L[i+1].trim()||chordy(L[i+1]))continue;
+    let out='';
+    for(const m of L[i].matchAll(/\S+/g)){
+      const col=m.index,word=L[i+1];
+      const x=wide(word.slice(0,col))+Math.max(0,col-word.length)*wide(' ');
+      if(out)out+=' ';
+      while(wide(out+' ')<=x+wide(' ')/2)out+=' ';
+      out+=m[0];
+    }
+    L[i]=out;i++;
+  }
+  return {...b,t:L.join('\n'),f:'c'};
+}
+const box=(t='')=>({f:'c',x:5,y:5,w:90,h:90,s:3.2,a:'left',t});
+const clone=o=>JSON.parse(JSON.stringify(o));
+const say=t=>$('msg').textContent=t;
+const chordy=t=>t.split('\n').some(l=>l.trim()&&l.trim().split(/\s+/).every(w=>/^[A-G][#b]?(m|maj|min|dim|aug|sus|add)?\d*(\/[A-G][#b]?)?$/.test(w)));
+// Centering chord text moves the whole block, so chords stay over their words
+function style(el,b){
+  el.style.fontSize=b.s+'cqw';el.style.fontWeight=b.bd===false?400:700;el.style.textAlign='left';el.style.width='100%';el.style.margin='0';
+  if(b.a!=='center')return;
+  if(chordy(b.t)){el.style.width=Math.max(...b.t.split('\n').map(wide))*b.s/1000+b.s/2+'cqw';el.style.maxWidth='100%';el.style.margin='0 auto'}
+  else el.style.textAlign='center';
+}
+const place=(d,b)=>Object.assign(d.style,{left:b.x+'%',top:b.y+'%',width:b.w+'%',height:b.h+'%'});
+const changed=()=>{dirty=true};
+function drag(h,d,b,resize){
+  h.onpointerdown=e=>{
+    e.preventDefault();h.setPointerCapture(e.pointerId);
+    const r=$('stage').getBoundingClientRect(),o={...b},x=e.clientX,y=e.clientY;
+    const clamp=(v,a,z)=>Math.min(z,Math.max(a,v));
+    h.onpointermove=m=>{
+      const dx=(m.clientX-x)/r.width*100,dy=(m.clientY-y)/r.height*100;
+      if(resize){b.w=clamp(o.w+dx,8,100-b.x);b.h=clamp(o.h+dy,8,100-b.y)}else{b.x=clamp(o.x+dx,0,100-b.w);b.y=clamp(o.y+dy,0,100-b.h)}
+      place(d,b);changed();
+    };
+    h.onpointerup=h.onpointercancel=()=>{h.onpointermove=null};
+  };
+}
+function paint(el,edit){
+  const slide=edit?song.slides[n]:deck[p];el.textContent='';
+  slide.boxes.forEach(b=>{
+    const d=document.createElement('div');d.className='box'+(edit&&b===sel?' sel':'');place(d,b);
+    const t=document.createElement(edit?'textarea':'pre');style(t,b);d.append(t);
+    if(!edit){t.textContent=b.t;el.append(d);return}
+    t.value=b.t;t.wrap='off';t.spellcheck=false;t.setAttribute('aria-label','Text box');
+    t.onfocus=()=>{sel=b;el.querySelectorAll('.box').forEach(x=>x.classList.toggle('sel',x===d));marks()};
+    t.oninput=()=>{b.t=t.value;style(t,b);changed();thumbs()};
+    const g=document.createElement('div'),z=document.createElement('div');
+    g.className='grip';g.textContent='✥';z.className='size';z.textContent='◢';
+    drag(g,d,b,false);drag(z,d,b,true);d.append(g,z);el.append(d);
+  });
+}
+function marks(){$('bold').classList.toggle('on',!!sel&&sel.bd!==false);$('left').classList.toggle('on',sel?.a==='left');$('center').classList.toggle('on',sel?.a==='center')}
+function thumbs(){
+  $('thumbs').textContent='';
+  song.slides.forEach((s,i)=>{const b=document.createElement('button');b.textContent=(i+1)+'. '+((s.boxes.map(x=>x.t).join(' ').trim().split('\n')[0]||'Blank').slice(0,18));if(i===n)b.className='on';b.onclick=()=>{n=i;sel=null;draw()};$('thumbs').append(b)});
+}
+function draw(){paint($('stage'),true);thumbs();marks()}
+function open(s){
+  if(!session)return;
+  song=clone(s);n=0;sel=null;dirty=false;say('');
+  $('title').value=song.title;$('tags').value='';tagged=[...song.tags];drawTags();$('del').hidden=!song.id||!session;$('save').hidden=!session;
+  $('home').hidden=true;$('editor').hidden=false;draw();
+}
+function home(){$('editor').hidden=true;$('home').hidden=false;say(note());list()}
+function list(){
+  const q=$('search').value.toLowerCase();
+  $('chips').textContent='';
+  [...new Set(songs.flatMap(s=>s.tags))].sort().forEach(t=>{const b=document.createElement('button');b.textContent=t;if(t===tag)b.className='on';b.onclick=()=>{tag=tag===t?'':t;list()};$('chips').append(b)});
+  $('list').textContent='';
+  songs.filter(s=>(!tag||s.tags.includes(tag))&&[s.title,...s.tags,...s.slides.flatMap(x=>x.boxes.map(b=>b.t))].join(' ').toLowerCase().includes(q))
+    .sort((a,b)=>a.title.localeCompare(b.title)).forEach(s=>{
+      const li=document.createElement('li'),b=document.createElement('button'),m=document.createElement('small');
+      b.textContent=s.title;m.textContent=s.tags.join(', ');b.append(m);b.className='name';b.onclick=()=>session?open(s):start(s.slides,0);
+      const c=document.createElement('input'),g=document.createElement('button');
+      c.type='checkbox';c.checked=picked.includes(s.id);c.setAttribute('aria-label','Select '+s.title);
+      c.onchange=()=>{picked=c.checked?[...picked,s.id]:picked.filter(i=>i!==s.id);tools()};
+      g.textContent='Present';g.className='go';g.onclick=()=>start(s.slides,0);
+      li.append(c,b,g);$('list').append(li);
+    });
+  tools();
+}
+function tools(){
+  $('all').hidden=picked.length<2;$('all').textContent='Present all ('+picked.length+')';$('clear').hidden=!picked.length;
+  $('imp').hidden=!session;$('add').hidden=!session;
+}
+const URL_='https://hgrhqcyaxvcuhaczyzng.supabase.co',KEY='sb_publishable_jVjwWwxh2uMspzNJTBvN9g_b-SN89a-';
+const note=()=>songs.length?'':'No songs yet.';
+function keep(d){
+  session=d&&{token:d.access_token,refresh:d.refresh_token,until:Date.now()+(d.expires_in-60)*1000};
+  try{session?localStorage.setItem('mikell-session',JSON.stringify(session)):localStorage.removeItem('mikell-session')}catch(e){}
+  $('signin').hidden=true;$('staff').hidden=!!session;$('logout').hidden=!session;
+}
+async function auth(type,body){
+  const r=await fetch(URL_+'/auth/v1/token?grant_type='+type,{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});
+  if(!r.ok){if(r.status<500&&type==='refresh_token')keep(null);throw new Error('auth')}
+  keep(await r.json());
+}
+async function api(path,opts={},write){
+  if(write){if(!session)throw 0;if(Date.now()>session.until)await auth('refresh_token',{refresh_token:session.refresh})}
+  const h={apikey:KEY,'Content-Type':'application/json',...opts.headers};
+  if(write)h.Authorization='Bearer '+session.token;
+  const r=await fetch(URL_+'/rest/v1/'+path,{...opts,headers:h});
+  if(!r.ok)throw new Error(r.status);
+  return r.status===204||r.status===201?null:r.json();
+}
+async function load(){
+  try{
+    const rows=await api('songs?select=id,data',{cache:'no-store'});
+    await document.fonts.load('700 20px Carlito').catch(()=>{});
+    songs=rows.map(x=>({...x.data,id:x.id,slides:x.data.slides.map(y=>({...y,boxes:y.boxes.map(respace)}))}));
+    if(!$('home').hidden)home();
+  }catch(e){say('Couldn’t load songs. The database may be paused or not set up yet.')}
+}
+const put=(list,mode)=>api('songs',{method:'POST',headers:{Prefer:'resolution='+mode+'-duplicates,return=minimal'},body:JSON.stringify(list.map(({id,...data})=>({id,data})))},true);
+// Destructive buttons need a second press
+function sure(btn,run){
+  if(armed===btn){armed=null;btn.textContent=btn.dataset.l;run();return}
+  if(armed)armed.textContent=armed.dataset.l;
+  armed=btn;btn.dataset.l=btn.textContent;btn.textContent='Press again to confirm';
+  setTimeout(()=>{if(armed===btn){btn.textContent=btn.dataset.l;armed=null}},3000);
+}
+$('search').oninput=list;
+$('add').onclick=()=>open({title:'',tags:[],slides:[{boxes:[box('G           C\nType your words here')]}]});
+$('back').onclick=()=>dirty?sure($('back'),home):home();
+$('title').oninput=changed;
+function drawTags(){
+  $('tagList').textContent='';
+  tagged.forEach(t=>{const c=document.createElement('span'),x=document.createElement('button');c.className='chip';c.textContent=t;x.textContent='×';x.setAttribute('aria-label','Remove tag '+t);x.onclick=()=>{tagged=tagged.filter(v=>v!==t);changed();drawTags()};c.append(x);$('tagList').append(c)});
+}
+function addTags(parts){
+  parts.map(t=>t.trim().toLowerCase()).filter(Boolean).forEach(t=>{if(!tagged.includes(t)){tagged.push(t);changed()}});
+  drawTags();
+}
+$('tags').oninput=()=>{const p=$('tags').value.split(',');if(p.length>1){$('tags').value=p.pop();addTags(p)}};
+$('tags').onkeydown=e=>{if(e.key==='Enter'){addTags([$('tags').value]);$('tags').value=''}};
+$('addBox').onclick=()=>{sel={...box('New text'),x:20,y:35,w:60,h:30};song.slides[n].boxes.push(sel);changed();draw()};
+const act=f=>()=>{if(!sel){say('Click a text box first.');return}say('');f();changed();draw()};
+$('bold').onclick=act(()=>sel.bd=sel.bd===false);
+$('left').onclick=act(()=>sel.a='left');
+$('center').onclick=act(()=>sel.a='center');
+$('smaller').onclick=act(()=>sel.s=Math.max(1.4,sel.s-.3));
+$('bigger').onclick=act(()=>sel.s=Math.min(10,sel.s+.3));
+$('delBox').onclick=act(()=>{const a=song.slides[n].boxes;a.splice(a.indexOf(sel),1);sel=null});
+const addSlide=s=>{song.slides.splice(++n,0,s);sel=null;changed();draw()};
+$('addSlide').onclick=()=>addSlide({boxes:[box()]});
+$('copySlide').onclick=()=>addSlide(clone(song.slides[n]));
+$('delSlide').onclick=()=>{if(song.slides.length<2){say('A song needs at least one slide.');return}sure($('delSlide'),()=>{song.slides.splice(n,1);n=Math.max(0,n-1);sel=null;changed();draw()})};
+$('save').onclick=async()=>{
+  const title=$('title').value.trim();
+  if(!title){say('Add a song title, then save.');return}
+  addTags([$('tags').value]);$('tags').value='';
+  const tags=[...tagged];
+  const id=song.id||'s'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  $('save').disabled=true;say('Saving…');
+  try{
+    await put([{id,title,tags,slides:song.slides}],'merge');
+    Object.assign(song,{id,title,tags});dirty=false;$('del').hidden=false;say('Saved for everyone.');load();
+  }catch(e){say(session?'That didn’t save. Check your connection and try again.':'Your sign-in ended. Go to All songs and sign in again, or your changes will be lost.')}
+  $('save').disabled=false;
+};
+$('del').onclick=()=>sure($('del'),async()=>{
+  try{
+    await api('songs?id=eq.'+encodeURIComponent(song.id),{method:'DELETE',headers:{Prefer:'return=minimal'}},true);
+    songs=songs.filter(x=>x.id!==song.id);picked=picked.filter(i=>i!==song.id);home();
+  }catch(e){say('Couldn’t delete this song.')}
+});
+$('imp').onclick=()=>$('file').click();
+$('file').onchange=async()=>{
+  const f=$('file').files[0];if(!f)return;
+  try{
+    const data=JSON.parse(await f.text());
+    if(!Array.isArray(data)||!data.every(x=>x&&x.title&&Array.isArray(x.slides)&&x.slides.length&&x.slides.every(y=>Array.isArray(y.boxes))))throw new Error('format');
+    say('Uploading…');
+    const before=songs.length;
+    await put(data.map((x,i)=>({id:x.id||'u'+Date.now().toString(36)+i,title:String(x.title),tags:x.tags||[],slides:x.slides})),'ignore');
+    await load();say('Upload finished. Songs added: '+(songs.length-before)+'.');
+  }catch(e){say(e.message==='format'||e instanceof SyntaxError?'That file isn’t a songbook file. Choose songs.json.':'Upload failed. Sign in again and retry.')}
+  $('file').value='';
+};
+$('login').onclick=async()=>{
+  try{await auth('password',{email:$('email').value.trim(),password:'123456'});$('email').value='';say(note());list()}
+  catch(e){say('Couldn’t sign in. Check your email.')}
+};
+$('email').onkeydown=e=>{if(e.key==='Enter')$('login').click()};
+$('staff').onclick=()=>{$('signin').hidden=!$('signin').hidden;if(!$('signin').hidden)$('email').focus()};
+$('logout').onclick=()=>{keep(null);home()};
+$('clear').onclick=()=>{picked=[];list()};
+$('all').onclick=()=>start(picked.flatMap(id=>songs.find(s=>s.id===id)?.slides||[]),0);
+function start(slides,i){deck=slides;document.activeElement.blur();$('show').hidden=false;go(i);$('show').requestFullscreen?.().catch(()=>{})}
+function go(i){p=Math.min(deck.length-1,Math.max(0,i));paint($('screen'),false)}
+function stop(){$('show').hidden=true;if(document.fullscreenElement)document.exitFullscreen()}
+$('present').onclick=()=>start(song.slides,n);
+$('exit').onclick=e=>{e.stopPropagation();stop()};
+$('show').onclick=e=>go(p+(e.clientX<innerWidth/3?-1:1));
+addEventListener('keydown',e=>{
+  if($('show').hidden)return;
+  if(e.key==='Escape')stop();
+  else if(['ArrowRight','ArrowDown','PageDown',' ','Enter'].includes(e.key)){e.preventDefault();go(p+1)}
+  else if(['ArrowLeft','ArrowUp','PageUp'].includes(e.key)){e.preventDefault();go(p-1)}
+});
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)$('show').hidden=true});
+try{session=JSON.parse(localStorage.getItem('mikell-session'))}catch(e){}
+$('signin').hidden=true;$('staff').hidden=!!session;$('logout').hidden=!session;
+(async()=>{
+  if(session)try{await auth('refresh_token',{refresh_token:session.refresh})}catch(e){}
+  load();
+})();
+addEventListener('focus',load);
+addEventListener('beforeunload',e=>{if(dirty)e.preventDefault()});
+</script>

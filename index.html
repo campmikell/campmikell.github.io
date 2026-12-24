@@ -5,8 +5,11 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Carlito:wght@400;700&display=swap">
 <style>
 :root{--bg:#eef3ee;--card:#fff;--ink:#17281f;--line:#b9cbbd;--pine:#1f5c43;--on:#fff;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#101c16;--card:#182820;--ink:#e6efe8;--line:#365143;--pine:#8fd0ac;--on:#10251a;color-scheme:dark}}
-:root[data-theme=dark]{--bg:#101c16;--card:#182820;--ink:#e6efe8;--line:#365143;--pine:#8fd0ac;--on:#10251a;color-scheme:dark}
+:root[data-theme=dark]{--bg:#121212;--card:#1e1e1e;--ink:#eee;--line:#444;--pine:#9cc4ff;--on:#08162b;color-scheme:dark}
+:root[data-theme=light]{--bg:#fff;--card:#fff;--ink:#1a1a1a;--line:#ccc;--pine:#1d4f91;--on:#fff}
+#themes{position:fixed;left:.6rem;bottom:calc(.6rem + env(safe-area-inset-bottom,0px));z-index:3;display:flex;flex-direction:column;align-items:flex-start;gap:.4rem}
+#menu{display:flex;gap:.3rem;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.4rem}
+main{padding-bottom:4rem!important}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
 main{max-width:62rem;margin:auto;padding:1rem}
@@ -35,7 +38,9 @@ li input{width:1.2rem;height:1.2rem;flex:none}
 li .name{flex:1;border:0}
 li .go{width:auto;flex:none;border:1px solid var(--line);border-radius:6px;padding:.3rem .7rem;opacity:0}
 li:hover .go,li:focus-within .go{opacity:1}
-@media(hover:none){li .go{opacity:1}}
+li input{opacity:0}
+li:hover input,li input:focus-visible,li input:checked{opacity:1}
+@media(hover:none){li .go,li input{opacity:1}}
 #top{display:flex;justify-content:flex-end;gap:.4rem;flex-wrap:wrap}
 #staff,#logout{font-size:.8rem;border:0;background:none;opacity:.6}
 #signin input{width:14rem}
@@ -51,7 +56,10 @@ li:hover .go,li:focus-within .go{opacity:1}
 <section id="home">
 <input id="search" type="search" placeholder="Search by title, words or tag" aria-label="Search songs">
 <div id="chips" class="row"></div>
-<div class="row"><button id="all" class="on" hidden></button><button id="clear" hidden>Clear checks</button><button id="add" hidden>Add song</button><button id="imp" hidden>Upload songs.json</button><input id="file" type="file" accept=".json,application/json" hidden></div>
+<div class="row"><button id="all" class="on" hidden></button><button id="clear" hidden>Clear checks</button><button id="add" hidden>Add song</button>
+<!-- UPLOAD BUTTON: delete this whole line, and the arrow line two below, to bring it back
+<button id="imp" hidden>Upload songs.json</button><input id="file" type="file" accept=".json,application/json" hidden>
+--></div>
 <ul id="list"></ul>
 </section>
 <section id="editor" hidden>
@@ -64,6 +72,7 @@ li:hover .go,li:focus-within .go{opacity:1}
 <div class="row"><button id="addSlide">New slide</button><button id="copySlide">Duplicate slide</button><button id="delSlide">Delete slide</button></div>
 </section>
 </main>
+<div id="themes"><div id="menu" hidden><button data-t="green">Green</button><button data-t="dark">Dark</button><button data-t="light">Light</button></div><button id="themeBtn">Theme</button></div>
 <div id="show" hidden><div id="screen" class="stage"></div><button id="exit">Exit</button></div>
 <script>
 const $=id=>document.getElementById(id);
@@ -144,7 +153,7 @@ function home(){$('editor').hidden=true;$('home').hidden=false;say(note());list(
 function list(){
   const q=$('search').value.toLowerCase();
   $('chips').textContent='';
-  [...new Set(songs.flatMap(s=>s.tags))].sort().forEach(t=>{const b=document.createElement('button');b.textContent=t;if(t===tag)b.className='on';b.onclick=()=>{tag=tag===t?'':t;list()};$('chips').append(b)});
+  [...new Set(songs.flatMap(s=>s.tags))].sort().forEach(t=>{const b=document.createElement('button');b.textContent=t;if(t===tag)b.className='on';b.onclick=()=>{if(session&&picked.length){tagAll(t);return}tag=tag===t?'':t;list()};$('chips').append(b)});
   $('list').textContent='';
   songs.filter(s=>(!tag||s.tags.includes(tag))&&[s.title,...s.tags,...s.slides.flatMap(x=>x.boxes.map(b=>b.t))].join(' ').toLowerCase().includes(q))
     .sort((a,b)=>a.title.localeCompare(b.title)).forEach(s=>{
@@ -160,7 +169,7 @@ function list(){
 }
 function tools(){
   $('all').hidden=picked.length<2;$('all').textContent='Present all ('+picked.length+')';$('clear').hidden=!picked.length;
-  $('imp').hidden=!session;$('add').hidden=!session;
+  if($('imp'))$('imp').hidden=!session;$('add').hidden=!session;
 }
 const URL_='https://hgrhqcyaxvcuhaczyzng.supabase.co',KEY='sb_publishable_jVjwWwxh2uMspzNJTBvN9g_b-SN89a-';
 const note=()=>songs.length?'':'No songs yet.';
@@ -191,6 +200,14 @@ async function load(){
   }catch(e){say('Couldn’t load songs. The database may be paused or not set up yet.')}
 }
 const put=(list,mode)=>api('songs',{method:'POST',headers:{Prefer:'resolution='+mode+'-duplicates,return=minimal'},body:JSON.stringify(list.map(({id,...data})=>({id,data})))},true);
+async function tagAll(t){
+  const ids=[...picked];say('Tagging…');
+  await load();
+  const change=songs.filter(x=>ids.includes(x.id)&&!x.tags.includes(t)).map(x=>({id:x.id,title:x.title,tags:[...x.tags,t],slides:x.slides}));
+  if(!change.length){say('Those songs already have the tag “'+t+'”.');return}
+  try{await put(change,'merge');await load();say('Added “'+t+'” to '+change.length+(change.length===1?' song.':' songs.'))}
+  catch(e){say('Couldn’t add the tag. Sign in again and retry.')}
+}
 // Destructive buttons need a second press
 function sure(btn,run){
   if(armed===btn){armed=null;btn.textContent=btn.dataset.l;run();return}
@@ -243,8 +260,8 @@ $('del').onclick=()=>sure($('del'),async()=>{
     songs=songs.filter(x=>x.id!==song.id);picked=picked.filter(i=>i!==song.id);home();
   }catch(e){say('Couldn’t delete this song.')}
 });
-$('imp').onclick=()=>$('file').click();
-$('file').onchange=async()=>{
+if($('imp'))$('imp').onclick=()=>$('file').click();
+if($('file'))$('file').onchange=async()=>{
   const f=$('file').files[0];if(!f)return;
   try{
     const data=JSON.parse(await f.text());
@@ -286,4 +303,13 @@ $('signin').hidden=true;$('staff').hidden=!!session;$('logout').hidden=!session;
 })();
 addEventListener('focus',load);
 addEventListener('beforeunload',e=>{if(dirty)e.preventDefault()});
+function theme(t){
+  document.documentElement.dataset.theme=t;
+  document.querySelectorAll('[data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
+  try{localStorage.setItem('mikell-theme',t)}catch(e){}
+}
+$('themeBtn').onclick=()=>{$('menu').hidden=!$('menu').hidden};
+document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{theme(b.dataset.t);$('menu').hidden=true});
+let saved;try{saved=localStorage.getItem('mikell-theme')}catch(e){}
+theme(saved||'green');
 </script>

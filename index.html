@@ -252,7 +252,7 @@ $('save').onclick=async()=>{
   try{
     await put([{id,title,tags,slides:song.slides}],'merge');
     Object.assign(song,{id,title,tags});dirty=false;$('del').hidden=false;say('Saved for everyone.');load();
-  }catch(e){say(session?'That didn’t save. Check your connection and try again.':'Your sign-in ended. Go to All songs and sign in again, or your changes will be lost.')}
+  }catch(e){say(session?e.message:'Your sign-in ended. Go to All songs and sign in again, or your changes will be lost.')}
   $('save').disabled=false;
 };
 $('del').onclick=()=>sure($('del'),async()=>{

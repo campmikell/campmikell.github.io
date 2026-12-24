@@ -2,7 +2,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Camp Mikell Songbook</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Carlito:wght@400;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Carlito:ital,wght@0,400;0,700;1,400;1,700&display=swap">
 <style>
 :root{--bg:#101c16;--card:#182820;--ink:#e6efe8;--line:#365143;--pine:#8fd0ac;--on:#10251a;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 :root[data-theme=dark]{--bg:#121212;--card:#1e1e1e;--ink:#eee;--line:#444;--pine:#9cc4ff;--on:#08162b;color-scheme:dark}
@@ -24,7 +24,8 @@ li button{width:100%;text-align:left;border-width:0 0 1px;border-radius:0;backgr
 li small{margin-left:.8rem;color:var(--pine)}
 .stage{position:relative;width:100%;aspect-ratio:16/9;background:#000;color:#fff;overflow:hidden;container-type:inline-size}
 .box{position:absolute;overflow:hidden}
-.box textarea,.box pre{display:block;width:100%;height:100%;margin:0;padding:0;border:0;background:none;color:#fff;font-family:Calibri,Carlito,sans-serif;font-weight:700;line-height:1.25;white-space:pre;overflow:hidden;resize:none}
+.box .txt{display:block;width:100%;height:100%;margin:0;padding:0;border:0;background:none;color:#fff;font-family:Calibri,Carlito,sans-serif;font-weight:400;line-height:1.25;white-space:pre;overflow:hidden;outline:none}
+.txt i{font-style:italic}.txt b{font-weight:700}
 .edit .box{border:1px dashed #777}
 .edit .box.sel{border:2px solid #5ab0ff}
 .grip,.size{position:absolute;right:0;width:22px;height:22px;background:#5ab0ff;color:#000;touch-action:none;display:none;text-align:center;line-height:22px;user-select:none}
@@ -66,7 +67,7 @@ li:hover input,li input:focus-visible,li input:checked{opacity:1}
 <div class="row"><button id="back">All songs</button><button id="present" class="on">Present</button><button id="save">Save song</button><button id="del">Delete song</button></div>
 <input id="title" placeholder="Song title" aria-label="Song title" maxlength="120">
 <div class="row"><span id="tagList" class="row" style="margin:0"></span><input id="tags" placeholder="Add a tag, then a comma" aria-label="Add a tag"></div>
-<div class="row"><button id="addBox">Add text box</button><button id="left">Align left</button><button id="center">Center</button><button id="bold">Bold</button><button id="smaller">Text −</button><button id="bigger">Text +</button><button id="delBox">Delete box</button></div>
+<div class="row"><button id="addBox">Add text box</button><button id="left">Align left</button><button id="center">Center</button><button id="bold">Bold</button><button id="italic">Italic</button><button id="smaller">Text −</button><button id="bigger">Text +</button><button id="delBox">Delete box</button></div>
 <div id="stage" class="stage edit"></div>
 <div id="thumbs" class="row"></div>
 <div class="row"><button id="addSlide">New slide</button><button id="copySlide">Duplicate slide</button><button id="delSlide">Delete slide</button></div>
@@ -101,12 +102,54 @@ const box=(t='')=>({f:'c',x:5,y:5,w:90,h:90,s:3.2,a:'left',t});
 const clone=o=>JSON.parse(JSON.stringify(o));
 const say=t=>$('msg').textContent=t;
 const chordy=t=>t.split('\n').some(l=>l.trim()&&l.trim().split(/\s+/).every(w=>/^[A-G][#b]?(m|maj|min|dim|aug|sus|add)?\d*(\/[A-G][#b]?)?$/.test(w)));
-// Centering chord text moves the whole block, so chords stay over their words
-function style(el,b){
-  el.style.fontSize=b.s+'cqw';el.style.fontWeight=b.bd===false?400:700;el.style.textAlign='left';el.style.width='100%';el.style.margin='0';
-  if(b.a!=='center')return;
-  if(chordy(b.t)){el.style.width=Math.max(...b.t.split('\n').map(wide))*b.s/1000+b.s/2+'cqw';el.style.maxWidth='100%';el.style.margin='0 auto'}
-  else el.style.textAlign='center';
+// Each character has a style code: 1 bold, 2 italic, 3 both
+const codes=b=>b.r!=null?b.r:(b.bd===false?'0':'1').repeat(b.t.length);
+function measure(t,r){
+  let w=0;
+  for(const m of r.slice(0,t.length).padEnd(t.length,'0').matchAll(/(.)\1*/g)){
+    ruler.font=(m[1]&2?'italic ':'')+(m[1]&1?700:400)+' 1000px Calibri,Carlito,sans-serif';
+    w+=ruler.measureText(t.substr(m.index,m[0].length)).width;
+  }
+  return w;
+}
+function render(el,b){
+  el.textContent='';el.style.fontSize=b.s+'cqw';el.style.textAlign=b.a;
+  const r=codes(b),lines=b.t.split('\n'),starts=[];
+  lines.reduce((n,l)=>{starts.push(n);return n+l.length+1},0);
+  const widths=lines.map((l,i)=>measure(l,r.substr(starts[i],l.length)));
+  const target=[...widths];
+  // When centered, a chord line and its words share one width so chords stay put
+  for(let i=0;i<lines.length-1;i++)if(chordy(lines[i])&&lines[i+1].trim()&&!chordy(lines[i+1])){target[i]=target[i+1]=Math.max(widths[i],widths[i+1]);i++}
+  lines.forEach((l,i)=>{
+    const c=r.substr(starts[i],l.length).padEnd(l.length,'0');
+    for(const m of c.matchAll(/(.)\1*/g)){
+      let node=document.createTextNode(l.substr(m.index,m[0].length));
+      if(m[1]&2){const e=document.createElement('i');e.append(node);node=e}
+      if(m[1]&1){const e=document.createElement('b');e.append(node);node=e}
+      el.append(node);
+    }
+    if(b.a==='center'&&target[i]>widths[i]){const f=document.createElement('span');f.dataset.fill=1;f.contentEditable='false';f.style.cssText='display:inline-block;width:'+(target[i]-widths[i])/1000+'em';el.append(f)}
+    if(i<lines.length-1)el.append('\n');
+  });
+  if(b.t.endsWith('\n')){const br=document.createElement('br');br.dataset.fill=1;el.append(br)}
+}
+function read(el){
+  let t='',r='';
+  const walk=node=>{
+    for(const c of node.childNodes){
+      if(c.nodeType===3){
+        const st=getComputedStyle(c.parentNode),code=(parseInt(st.fontWeight)>=600?1:0)+(st.fontStyle==='italic'?2:0);
+        t+=c.data.replace(/\u00a0/g,' ');r+=String(code).repeat(c.data.length);
+      }else if(c.nodeType===1&&!c.dataset.fill){
+        if(c.tagName==='BR'){t+='\n';r+='0';continue}
+        if(/^(DIV|P)$/.test(c.tagName)&&t&&!t.endsWith('\n')){t+='\n';r+='0'}
+        walk(c);
+      }
+    }
+  };
+  walk(el);
+  if(t.endsWith('\n')){t=t.slice(0,-1);r=r.slice(0,-1)}
+  return {t,r};
 }
 const place=(d,b)=>Object.assign(d.style,{left:b.x+'%',top:b.y+'%',width:b.w+'%',height:b.h+'%'});
 const changed=()=>{dirty=true};
@@ -127,17 +170,21 @@ function paint(el,edit){
   const slide=edit?song.slides[n]:deck[p];el.textContent='';
   slide.boxes.forEach(b=>{
     const d=document.createElement('div');d.className='box'+(edit&&b===sel?' sel':'');place(d,b);
-    const t=document.createElement(edit?'textarea':'pre');style(t,b);d.append(t);
-    if(!edit){t.textContent=b.t;el.append(d);return}
-    t.value=b.t;t.wrap='off';t.spellcheck=false;t.setAttribute('aria-label','Text box');
+    const t=document.createElement(edit?'div':'pre');t.className='txt';render(t,b);d.append(t);
+    if(!edit){el.append(d);return}
+    t.contentEditable='true';t.spellcheck=false;t.setAttribute('role','textbox');t.setAttribute('aria-label','Text box');
     t.onfocus=()=>{sel=b;el.querySelectorAll('.box').forEach(x=>x.classList.toggle('sel',x===d));marks()};
-    t.oninput=()=>{b.t=t.value;style(t,b);changed();thumbs()};
+    t.oninput=()=>{Object.assign(b,read(t));changed();thumbs()};
+    t.onblur=()=>render(t,b);
+    t.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();document.execCommand('insertText',false,'\n')}};
+    t.onpaste=e=>{e.preventDefault();document.execCommand('insertText',false,e.clipboardData.getData('text/plain').replace(/\r/g,''))};
+    t.ondrop=e=>e.preventDefault();
     const g=document.createElement('div'),z=document.createElement('div');
     g.className='grip';g.textContent='✥';z.className='size';z.textContent='◢';
     drag(g,d,b,false);drag(z,d,b,true);d.append(g,z);el.append(d);
   });
 }
-function marks(){$('bold').classList.toggle('on',!!sel&&sel.bd!==false);$('left').classList.toggle('on',sel?.a==='left');$('center').classList.toggle('on',sel?.a==='center')}
+function marks(){$('left').classList.toggle('on',sel?.a==='left');$('center').classList.toggle('on',sel?.a==='center')}
 function thumbs(){
   $('thumbs').textContent='';
   song.slides.forEach((s,i)=>{const b=document.createElement('button');b.textContent=(i+1)+'. '+((s.boxes.map(x=>x.t).join(' ').trim().split('\n')[0]||'Blank').slice(0,18));if(i===n)b.className='on';b.onclick=()=>{n=i;sel=null;draw()};$('thumbs').append(b)});
@@ -188,8 +235,8 @@ async function api(path,opts={},write){
   const h={apikey:KEY,'Content-Type':'application/json',...opts.headers};
   if(write)h.Authorization='Bearer '+session.token;
   const r=await fetch(URL_+'/rest/v1/'+path,{...opts,headers:h});
-  if(!r.ok)throw new Error(r.status);
   const text=await r.text();
+  if(!r.ok)throw new Error(r.status+' '+text);
   return text?JSON.parse(text):null;
 }
 async function load(){
@@ -232,7 +279,15 @@ $('tags').oninput=()=>{const p=$('tags').value.split(',');if(p.length>1){$('tags
 $('tags').onkeydown=e=>{if(e.key==='Enter'){addTags([$('tags').value]);$('tags').value=''}};
 $('addBox').onclick=()=>{sel={...box('New text'),x:20,y:35,w:60,h:30};song.slides[n].boxes.push(sel);changed();draw()};
 const act=f=>()=>{if(!sel){say('Click a text box first.');return}say('');f();changed();draw()};
-$('bold').onclick=act(()=>sel.bd=sel.bd===false);
+// Keep the highlight when a style button is pressed
+for(const [id,cmd] of [['bold','bold'],['italic','italic']]){
+  $(id).onmousedown=e=>e.preventDefault();
+  $(id).onclick=()=>{
+    const g=getSelection(),t=document.activeElement;
+    if(!t.classList.contains('txt')||g.isCollapsed){say('Highlight some text first.');return}
+    say('');document.execCommand('styleWithCSS',false,false);document.execCommand(cmd);Object.assign(sel,read(t));changed();
+  };
+}
 $('left').onclick=act(()=>sel.a='left');
 $('center').onclick=act(()=>sel.a='center');
 $('smaller').onclick=act(()=>sel.s=Math.max(1.4,sel.s-.3));
@@ -252,7 +307,7 @@ $('save').onclick=async()=>{
   try{
     await put([{id,title,tags,slides:song.slides}],'merge');
     Object.assign(song,{id,title,tags});dirty=false;$('del').hidden=false;say('Saved for everyone.');load();
-  }catch(e){say(session?e.message:'Your sign-in ended. Go to All songs and sign in again, or your changes will be lost.')}
+  }catch(e){say('Save failed: '+e.message)}
   $('save').disabled=false;
 };
 $('del').onclick=()=>sure($('del'),async()=>{
